@@ -22,4 +22,26 @@ function pageContext(){
   const coupon=active?(codes.find(x=>notice.includes(x))||codes.find(x=>x===savedCoupon)||''):'';
   return {visible:chunks.join('\n').slice(0,24000),plans:publicText('#planSelection').slice(0,8000),faq:publicText('.faq-section').slice(0,8000),evaluation:publicText('#evaluacion .step-card:not([data-step="4"]):not(.rejected)').slice(0,6000),promotion:{active,status,endAt:active?String(promo.endAt):'',coupon,notice:active?notice:''}};
 }
-async function run(p,b){if(busy)return;busy=true;try{if(!session){session=await api('start',{});save()}if(p==='chat'){try{b={...b,page:pageContext()}}catch{ /* El chat sigue funcionando si falla la lectura. */ }}let x=await api(p,{...session,...b});msg(x.text,'bot',x.url)}catch(e){msg(e.message||'Error de conexión')}finally{busy=false}}$('#ga-open').onclick=()=>{opened=true;save();$('#ga-panel').hidden=false;$('#ga-open').hidden=true};$('#ga-close').onclick=()=>{opened=false;save();$('#ga-panel').hidden=true;$('#ga-open').hidden=false};$('#ga-form').onsubmit=e=>{e.preventDefault();if(busy)return;let t=$('#ga-text').value;$('#ga-text').value='';msg(t,'user');run('chat',{text:t})};$('#ga-human').onclick=()=>run('human',{});$('#ga-receipt').onclick=()=>$('#ga-upload').hidden=!$('#ga-upload').hidden;$('#ga-upload').onsubmit=async e=>{e.preventDefault();if(busy)return;let f=new FormData(e.target),file=f.get('file');if(file.size>5000000){msg('La captura debe pesar menos de 5 MB.');return}let data=await new Promise((ok,no)=>{let r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(file)});await run('receipt',{image:data.split(',')[1],mime:file.type,name:f.get('name'),country:f.get('country'),plan:f.get('plan')})};const greet=()=>msg('¡Hola! Soy el asistente de GAMAZ. ¿En qué puedo ayudarte acerca de nuestro servicio de Automatizacion de códigos Streaming?');$('#ga-end').onclick=()=>{if(busy||!confirm('¿Deseas finalizar esta conversación?'))return;session=undefined;history=[];$('#ga-log').replaceChildren();$('#ga-text').value='';$('#ga-upload').reset();$('#ga-upload').hidden=true;save();greet()};if(history.length){for(const m of history)msg(m.t,m.who,m.url,true)}else greet();if(opened)$('#ga-open').click()})();
+// Indicador temporal: no se guarda en el historial.
+function showTyping(){
+  const d=document.createElement('div');
+  d.className='ga-msg bot';
+  d.id='ga-typing';
+  d.style.fontStyle='italic';
+  d.style.opacity='0.8';
+  d.setAttribute('aria-label','Escribiendo');
+  const label=document.createElement('span');
+  label.textContent='Escribiendo';
+  const dots=document.createElement('span');
+  dots.style.display='inline-block';
+  dots.style.minWidth='1.5em';
+  dots.setAttribute('aria-hidden','true');
+  dots.textContent='.';
+  d.append(label,dots);
+  $('#ga-log').append(d);
+  d.scrollIntoView({block:'nearest'});
+  let n=1;
+  const timer=setInterval(()=>{n=n%3+1;dots.textContent='.'.repeat(n)},400);
+  return ()=>{clearInterval(timer);d.remove()};
+}
+async function run(p,b){if(busy)return;busy=true;let stopTyping=()=>{};try{if(p==='chat')stopTyping=showTyping();if(!session){session=await api('start',{});save()}if(p==='chat'){try{b={...b,page:pageContext()}}catch{ /* El chat sigue funcionando si falla la lectura. */ }}let x=await api(p,{...session,...b});stopTyping();msg(x.text,'bot',x.url)}catch(e){stopTyping();msg(e.message||'Error de conexión')}finally{stopTyping();busy=false}}$('#ga-open').onclick=()=>{opened=true;save();$('#ga-panel').hidden=false;$('#ga-open').hidden=true};$('#ga-close').onclick=()=>{opened=false;save();$('#ga-panel').hidden=true;$('#ga-open').hidden=false};$('#ga-form').onsubmit=e=>{e.preventDefault();if(busy)return;let t=$('#ga-text').value;$('#ga-text').value='';msg(t,'user');run('chat',{text:t})};$('#ga-human').onclick=()=>run('human',{});$('#ga-receipt').onclick=()=>$('#ga-upload').hidden=!$('#ga-upload').hidden;$('#ga-upload').onsubmit=async e=>{e.preventDefault();if(busy)return;let f=new FormData(e.target),file=f.get('file');if(file.size>5000000){msg('La captura debe pesar menos de 5 MB.');return}let data=await new Promise((ok,no)=>{let r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(file)});await run('receipt',{image:data.split(',')[1],mime:file.type,name:f.get('name'),country:f.get('country'),plan:f.get('plan')})};const greet=()=>msg('¡Hola! Soy el asistente de GAMAZ. ¿En qué puedo ayudarte acerca de nuestro servicio de Automatizacion de códigos Streaming?');$('#ga-end').onclick=()=>{if(busy||!confirm('¿Deseas finalizar esta conversación?'))return;session=undefined;history=[];$('#ga-log').replaceChildren();$('#ga-text').value='';$('#ga-upload').reset();$('#ga-upload').hidden=true;save();greet()};if(history.length){for(const m of history)msg(m.t,m.who,m.url,true)}else greet();if(opened)$('#ga-open').click()})();
