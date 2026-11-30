@@ -30,12 +30,35 @@ async function gh(e,path,method='GET',body){let u=`https://api.github.com/repos/
 async function read(e,p){let x=await gh(e,p);return x?JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(x.content.replace(/\s/g,'')),c=>c.charCodeAt(0)))):null}
 async function write(e,p,data){for(let i=0;i<3;i++){let old=await gh(e,p);try{return await gh(e,p,'PUT',{message:'Actualizar registro GAMAZ',content:b64(enc.encode(JSON.stringify(data))),branch:e.GITHUB_BRANCH||'main',...(old?{sha:old.sha}:{})})}catch(err){if(!/409|422/.test(err.message)||i===2)throw err}}}
 async function list(e,p){let a=await gh(e,p);return Array.isArray(a)?a.filter(x=>x.name.endsWith('.json')).map(x=>x.name):[]}
+
+async function removeRecord(e,type,recordId){
+  const path=type+'/'+recordId+'.json';
+  for(let i=0;i<3;i++){
+    const old=await gh(e,path);
+    if(!old)return false;
+    try{await gh(e,path,'DELETE',{message:'Eliminar registro GAMAZ',sha:old.sha,branch:e.GITHUB_BRANCH||'main'});return true;}
+    catch(err){if(!/404|409|422/.test(err.message)||i===2)throw err;}
+  }
+}
 function open(c){let a=new Intl.DateTimeFormat('en-US',{timeZone:'America/Bogota',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());let v=k=>a.find(x=>x.type===k)?.value;let t=v('hour')+':'+v('minute');return c.days.includes(['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(v('weekday')))&&t>=c.start&&t<c.end}
 function wa(c,s){return 'https://wa.me/'+c.phone+'?text='+encodeURIComponent(s)}
 export async function onRequest({request:r,env:e,params}){try{let p=(params.route||[]).join('/'),m=r.method;if(!e.SESSION_SECRET||e.SESSION_SECRET.length<32) return json({error:'Servicio temporalmente no disponible'},503);if(m==='POST'&&r.headers.get('Origin')!==new URL(r.url).origin)return json({error:'No pudimos procesar tu solicitud'},403);let token=(r.headers.get('Cookie')||'').match(/(?:^|; )gamaz_admin=([^;]+)/)?.[1]||'';let [exp,sig]=token.split('.');let admin=Number(exp)>Date.now()&&sig===await sign(e,exp);let b=m==='POST'?await r.json():{};
 if(p==='login'&&m==='POST'){if(!e.ADMIN_PASSWORD||b.user!==e.ADMIN_USERNAME||await sign(e,String(b.password))!==await sign(e,e.ADMIN_PASSWORD))return json({error:'Credenciales incorrectas'},401);let t=String(Date.now()+8*3600000);return json({ok:true},200,{'Set-Cookie':`gamaz_admin=${t}.${await sign(e,t)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800`})}
 if(p==='logout'&&m==='POST')return json({ok:true},200,{'Set-Cookie':'gamaz_admin=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict'});
-if(p.startsWith('admin/')){if(!admin)return json({error:'Inicia sesión'},401);if(p==='admin/config'){if(m==='POST'){let c={...defaults,...b};if(!/^\d{8,15}$/.test(c.phone)||!/^\d\d:\d\d$/.test(c.start)||!/^\d\d:\d\d$/.test(c.end)||!Array.isArray(c.days))return json({error:'Configuración inválida'},400);await write(e,'config.json',c);return json({ok:true})}return json({...defaults,...await read(e,'config.json')})}if(p==='admin/list')return json(await list(e,b.type==='conversations'?'conversations':'orders'));if(p==='admin/item'){if(!valid(b.id))return json({error:'ID inválido'},400);return json(await read(e,(b.type==='conversations'?'conversations':'orders')+'/'+b.id+'.json'))}if(p==='admin/status'&&valid(b.id)&&['Pendiente','Verificado','Rechazado'].includes(b.status)){let path='orders/'+b.id+'.json',o=await read(e,path);if(!o)return json({error:'No existe'},404);o.status=b.status;await write(e,path,o);return json(o)}return json({error:'Ruta inválida'},404)}
+if(p.startsWith('admin/')){if(!admin)return json({error:'Inicia sesión'},401);if(p==='admin/config'){if(m==='POST'){let c={...defaults,...b};if(!/^\d{8,15}$/.test(c.phone)||!/^\d\d:\d\d$/.test(c.start)||!/^\d\d:\d\d$/.test(c.end)||!Array.isArray(c.days))return json({error:'Configuración inválida'},400);await write(e,'config.json',c);return json({ok:true})}return json({...defaults,...await read(e,'config.json')})}if(p==='admin/delete'||p==='admin/clear'){
+  if(m!=='POST')return json({error:'Método inválido'},405);
+  if(!['orders','conversations'].includes(b.type))return json({error:'Tipo inválido'},400);
+  if(p==='admin/delete'){
+    if(!valid(b.id))return json({error:'ID inválido'},400);
+    return json({ok:true,deleted:await removeRecord(e,b.type,b.id)});
+  }
+  if(b.confirm!==true||!Array.isArray(b.ids)||b.ids.length>10||!b.ids.every(valid))return json({error:'Solicitud inválida'},400);
+  let deleted=0,failed=[];
+  for(const recordId of new Set(b.ids)){
+    try{if(await removeRecord(e,b.type,recordId))deleted++;}catch{failed.push(recordId);}
+  }
+  return json({ok:failed.length===0,deleted,failed});
+}if(p==='admin/list')return json(await list(e,b.type==='conversations'?'conversations':'orders'));if(p==='admin/item'){if(!valid(b.id))return json({error:'ID inválido'},400);return json(await read(e,(b.type==='conversations'?'conversations':'orders')+'/'+b.id+'.json'))}if(p==='admin/status'&&valid(b.id)&&['Pendiente','Verificado','Rechazado'].includes(b.status)){let path='orders/'+b.id+'.json',o=await read(e,path);if(!o)return json({error:'No existe'},404);o.status=b.status;await write(e,path,o);return json(o)}return json({error:'Ruta inválida'},404)}
 if(m!=='POST')return json({error:'Método inválido'},405);let c={...defaults,...await read(e,'config.json')};if(!c.enabled)return json({error:'Asistente desactivado'},503);if(p==='start'){let sid=id();return json({sid,key:await sign(e,sid)})}if(!valid(b.sid)||b.key!==await sign(e,b.sid))return json({error:'Finaliza la conversación e inicia una nueva.'},403);let path='conversations/'+b.sid+'.json',conv=await read(e,path)||{id:b.sid,messages:[],created:new Date().toISOString()};
 if(p==='receipt'){if(!['image/jpeg','image/png','image/webp'].includes(b.mime)||typeof b.image!=='string'||b.image.length>700000||!/^[A-Za-z0-9+/]+={0,2}$/.test(b.image))return json({error:'Imagen inválida o demasiado grande'},400);let raw=atob(b.image);if(!(b.mime==='image/jpeg'&&raw.startsWith('\xff\xd8\xff')||b.mime==='image/png'&&raw.startsWith('\x89PNG\r\n\x1a\n')||b.mime==='image/webp'&&raw.startsWith('RIFF')&&raw.slice(8,12)==='WEBP'))return json({error:'Formato inválido'},400);let oid=id(),code='GMZ-'+oid.toUpperCase();let o={id:oid,code,session:b.sid,plan:String(b.plan||'Sin especificar').slice(0,80),name:String(b.name||'').slice(0,100),country:String(b.country||'').slice(0,80),image:b.image,mime:b.mime,status:'Pendiente',date:new Date().toISOString()};await write(e,'orders/'+oid+'.json',o);return json({text:`Comprobante registrado. Código: ${code}. Pago pendiente de verificación.${open(c)?'':' La activación se realizará en horario laboral.'}`,url:wa(c,`Hola, deseo activar mi servicio GAMAZ. Plan: ${o.plan}. Código de compra: ${code}. Comprobante guardado, pendiente de verificación.`)})}
 if(p==='human')return json(open(c)?{text:'Estamos en horario de atención. Puedes contactar a un asesor.',url:wa(c,'Hola, vengo del asistente GAMAZ y deseo hablar con un asesor. Referencia: '+b.sid)}:{text:`Atención humana de lunes a sábado (horario configurable), ${c.start} a ${c.end}, hora de Colombia. Puedo ayudarte mientras tanto.`});
