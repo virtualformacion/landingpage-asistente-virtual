@@ -225,8 +225,8 @@
         const f = new FormData(e.target);
         const file = f.get('file');
 
-        if (file.size > 500000) {
-            msg('La captura debe pesar menos de 500 KB.');
+        if (file.size > 5000000) {
+            msg('La captura debe pesar menos de 5 MB.');
             return;
         }
 
