@@ -15,8 +15,7 @@
 
             <small>
                 No envíes contraseñas ni datos bancarios en texto.
-                Los mensajes se procesan con Gemini; los comprobantes
-                se guardan en GitHub privado.
+                Los comprobantes adjuntos serán verificados antes de iniciar la activacion de tu servicio.
             </small>
 
             <form id="ga-form">
@@ -48,7 +47,7 @@
 
                 <label>
                     <input type="checkbox" required>
-                    Acepto guardar mi comprobante para verificar el pago.
+                    Acepto revisar mi comprobante para verificar el pago.
                 </label>
 
                 <button>Registrar comprobante</button>
@@ -250,7 +249,7 @@
 
     // Mensaje de bienvenida.
     const greet = () => {
-        msg('¡Hola! Soy el asistente de GAMAZ. ¿En qué puedo ayudarte?');
+        msg('¡Hola! Soy el asistente de GAMAZ. ¿En qué puedo ayudarte acerca de nuestro servicio de Automatizacion de códigos Streaming?');
     };
 
     // Finalizar conversación y comenzar una nueva.
